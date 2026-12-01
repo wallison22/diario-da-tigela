@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "457339493368",
+    "project_id": "diario-da-tigela",
+    "storage_bucket": "diario-da-tigela.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:457339493368:android:6d70938168f591abd3540d",
+        "android_client_info": {
+          "package_name": "com.diariodatigela.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAc0zic1EJ0BKGQ3fBbVKN_VUqFg6guiww"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
