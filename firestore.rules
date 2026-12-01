@@ -1,0 +1,87 @@
+rules_version = '2';
+
+// regras do firestore - colar no console (Firestore > Regras > Publicar)
+// só morador ativo vê/mexe na casa, pra entrar precisa do código
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function memberPath(h) { return /databases/$(database)/documents/houses/$(h)/members/$(me()); }
+
+    function isMember(h) {
+      return signedIn() && exists(memberPath(h)) && get(memberPath(h)).data.active == true;
+    }
+    // getAfter pra funcionar no batch de criar a casa
+    function isMemberAfter(h) {
+      return signedIn() && existsAfter(memberPath(h)) && getAfter(memberPath(h)).data.active == true;
+    }
+    function createdHouse(h) {
+      return getAfter(/databases/$(database)/documents/houses/$(h)).data.createdBy == me();
+    }
+    function hasInvite(h) {
+      return request.resource.data.inviteCode is string
+        && exists(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode))
+        && get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.houseId == h;
+    }
+    function validMember() {
+      let d = request.resource.data;
+      return d.name is string && d.name.size() > 0 && d.name.size() <= 14
+        && d.avatar is map && d.active is bool;
+    }
+
+    match /users/{uid} {
+      allow read, write: if signedIn() && me() == uid;
+    }
+
+    // dá pra buscar um código mas não listar
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && code.size() == 6
+        && request.resource.data.keys().hasOnly(['houseId'])
+        && createdHouse(request.resource.data.houseId);
+    }
+
+    match /houses/{h} {
+      allow get: if isMember(h);
+      allow create: if signedIn() && request.resource.data.createdBy == me()
+        && request.resource.data.inviteCode is string;
+      allow update: if isMember(h)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']);
+
+      match /members/{uid} {
+        allow read: if isMember(h);
+        // quem criou entra direto, o resto precisa do código
+        allow create: if signedIn() && me() == uid && validMember()
+          && (createdHouse(h) || hasInvite(h));
+        allow update: if signedIn() && validMember() && (
+          // editar a si mesmo ou voltar com o código
+          (me() == uid && (resource.data.active == true || hasInvite(h)))
+          // qualquer morador pode marcar outro como "saiu"
+          || (me() != uid && isMember(h)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+              && request.resource.data.active == false)
+        );
+        allow delete: if false;
+      }
+
+      match /slots/{id} {
+        allow read: if isMember(h);
+        allow write: if isMemberAfter(h);
+      }
+
+      match /feedings/{id} {
+        allow read: if isMember(h);
+        allow create: if isMemberAfter(h) && request.resource.data.by == me()
+          && request.resource.data.at is number;
+        allow delete: if isMember(h) && resource.data.by == me();
+      }
+
+      match /begs/{id} {
+        allow read: if isMember(h);
+        allow create: if isMemberAfter(h) && request.resource.data.by == me();
+        allow delete: if isMember(h) && resource.data.by == me();
+      }
+    }
+  }
+}
